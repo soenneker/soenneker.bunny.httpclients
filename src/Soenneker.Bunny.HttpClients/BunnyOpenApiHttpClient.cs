@@ -14,6 +14,8 @@ namespace Soenneker.Bunny.HttpClients;
 /// <inheritdoc cref="IBunnyOpenApiHttpClient" />
 public sealed class BunnyOpenApiHttpClient : IBunnyOpenApiHttpClient
 {
+    private readonly string _httpClientCacheKey = $"{nameof(BunnyOpenApiHttpClient)}:{Guid.NewGuid():N}";
+
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
@@ -27,7 +29,7 @@ public sealed class BunnyOpenApiHttpClient : IBunnyOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(nameof(BunnyOpenApiHttpClient),
+        return _httpClientCache.Get(_httpClientCacheKey,
             (config: _config, baseUrl: _config["Bunny:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
             {
                 var apiKey = state.config.GetStringStrict("Bunny:ApiKey");
@@ -48,11 +50,11 @@ public sealed class BunnyOpenApiHttpClient : IBunnyOpenApiHttpClient
 
     public void Dispose()
     {
-        _httpClientCache.RemoveSync(nameof(BunnyOpenApiHttpClient));
+        _httpClientCache.RemoveSync(_httpClientCacheKey);
     }
 
     public ValueTask DisposeAsync()
     {
-        return _httpClientCache.Remove(nameof(BunnyOpenApiHttpClient));
+        return _httpClientCache.Remove(_httpClientCacheKey);
     }
 }
