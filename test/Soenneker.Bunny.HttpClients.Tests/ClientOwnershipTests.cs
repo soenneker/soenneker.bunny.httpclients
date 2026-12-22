@@ -9,6 +9,25 @@ namespace Soenneker.Bunny.HttpClients.Tests;
 public sealed class ClientOwnershipTests
 {
     [Test]
+    public async Task ConcurrentFirstCallsShareOneClient(CancellationToken cancellationToken)
+    {
+        using var cache = new HttpClientCache();
+        IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        config["Bunny:ApiKey"] = "test-key";
+        await using var provider = new BunnyOpenApiHttpClient(cache, config);
+        var calls = new Task<System.Net.Http.HttpClient>[16];
+        for (int i = 0; i < calls.Length; i++)
+            calls[i] = Task.Run(async () => await provider.Get(cancellationToken), cancellationToken);
+
+        var clients = await Task.WhenAll(calls);
+        foreach (var client in clients)
+        {
+            if (!ReferenceEquals(clients[0], client))
+                throw new InvalidOperationException("Concurrent callers received different clients.");
+        }
+    }
+
+    [Test]
     public async Task DisposingOneProviderPreservesAnotherProvidersClient(CancellationToken cancellationToken)
     {
         using var cache = new HttpClientCache();
