@@ -14,7 +14,7 @@ namespace Soenneker.Bunny.HttpClients;
 /// <inheritdoc cref="IBunnyOpenApiHttpClient" />
 public sealed class BunnyOpenApiHttpClient : IBunnyOpenApiHttpClient
 {
-    private string? _httpClientCacheKey;
+    private readonly string _httpClientCacheKey = CreateCacheKey();
 
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
@@ -29,7 +29,7 @@ public sealed class BunnyOpenApiHttpClient : IBunnyOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(Volatile.Read(ref _httpClientCacheKey) ?? InitializeCacheKey(),
+        return _httpClientCache.Get(_httpClientCacheKey,
             _config, static config =>
             {
                 string? baseUrl = config["Bunny:ClientBaseUrl"];
@@ -49,22 +49,20 @@ public sealed class BunnyOpenApiHttpClient : IBunnyOpenApiHttpClient
             }, cancellationToken);
     }
 
-    private string InitializeCacheKey()
+    private static string CreateCacheKey()
     {
         Span<byte> bytes = stackalloc byte[16];
         Guid.NewGuid().TryWriteBytes(bytes);
-        string key = System.Buffers.Text.Base64Url.EncodeToString(bytes);
-        return Interlocked.CompareExchange(ref _httpClientCacheKey, key, null) ?? key;
+        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
     }
 
     public void Dispose()
     {
-        if (Volatile.Read(ref _httpClientCacheKey) is { } key)
-            _httpClientCache.RemoveSync(key);
+        _httpClientCache.RemoveSync(_httpClientCacheKey);
     }
 
     public ValueTask DisposeAsync()
     {
-        return Volatile.Read(ref _httpClientCacheKey) is { } key ? _httpClientCache.Remove(key) : default;
+        return _httpClientCache.Remove(_httpClientCacheKey);
     }
 }
